@@ -55,8 +55,12 @@ services:
       # something.
       - plugins.security.ssl.http.enabled=false
       # Demo users other than admin (kibanaserver and friends) ship with known
-      # passwords. bootstrap.sh removes the ones nothing uses; the one Dashboards
-      # needs is reachable only from this network.
+      # passwords. bootstrap.sh deletes the ones nothing uses (readall, logstash,
+      # kibanaro, snapshotrestore, anomalyadmin) on every run. kibanaserver stays,
+      # because Dashboards logs in as it, and it keeps the PUBLISHED password
+      # unless ALDGATE_DASHBOARDS_PASSWORD is set -- and with ALDGATE_API_BIND=0.0.0.0
+      # it is reachable from the LAN, not only from this network. It cannot read
+      # the log indices, but it owns Dashboards' saved objects.
       # Comma-separated, NOT a JSON array. `-E` passes the bracketed form through
       # as one literal string, which matches no role, and the security REST API
       # then refuses every request with "does not have any role privileged for
