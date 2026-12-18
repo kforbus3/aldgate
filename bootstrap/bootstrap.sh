@@ -50,6 +50,46 @@ put() { # put <description> <path> <file-or-->
 
 wait_for_opensearch
 
+# --- demo accounts -------------------------------------------------------------
+# The demo security configuration has to run -- it is what generates the
+# transport certificates the security plugin refuses to start without -- and it
+# also creates accounts whose passwords are printed in OpenSearch's own docs.
+# readall:readall reads every index; logstash:logstash writes. With 9200 bound to
+# the LAN so Provenance can broker searches, those were a working login for
+# anyone on the network until 2026-12-18, when they were found still present
+# although this script was believed to remove them.
+#
+# Nothing here uses them: Vector, Telegraf and Provenance are `admin`, Dashboards
+# is `kibanaserver`, the console tiers are prov_viewer / prov_admin. They are
+# deleted on EVERY run, not once, because a rebuilt security index brings them
+# back. Done first so that a later step failing under `set -e` cannot skip it.
+DEMO_USERS=(readall logstash kibanaro snapshotrestore anomalyadmin)
+remove_demo_users() {
+  local u code
+  for u in "${DEMO_USERS[@]}"; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "${AUTH[@]}" \
+      "${OS_URL}/_plugins/_security/api/internalusers/${u}")
+    case "$code" in
+      404) continue ;;            # already gone: the normal case after the first run
+      200) ;;
+      *) say "demo account ${u}: lookup HTTP ${code}, left in place"; continue ;;
+    esac
+    code=$(curl -s -o /tmp/aldgate-user.out -w '%{http_code}' -X DELETE "${AUTH[@]}" \
+      "${OS_URL}/_plugins/_security/api/internalusers/${u}")
+    if [[ "$code" =~ ^2 ]]; then
+      say "demo account ${u}: removed"
+    else
+      say "demo account ${u}: delete HTTP ${code} -- still present"
+      sed 's/^/      /' /tmp/aldgate-user.out >&2 || true
+    fi
+  done
+}
+if curl -fsS "${AUTH[@]}" "${OS_URL}/_plugins/_security/api/roles/all_access" >/dev/null 2>&1; then
+  remove_demo_users
+else
+  say "security REST API is closed; demo accounts NOT checked (see docker-compose.yml)"
+fi
+
 # Retention: the policy file carries a placeholder so the window is a setting
 # rather than an edit to a JSON file somebody has to find.
 tmp_policy="$(mktemp)"
