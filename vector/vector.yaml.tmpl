@@ -316,9 +316,10 @@ sinks:
     type: elasticsearch
     inputs: [normalise]
     endpoints: ["http://opensearch:9200"]
-    # OpenSearch 2.x speaks the Elasticsearch 7.10 API. Pinned rather than
-    # auto-detected: auto-detection reads the reported version (2.x) and can
-    # decide it is talking to something much older than it is.
+    # OpenSearch 2.x and 3.x speak the Elasticsearch 7.10 API (v7 verified
+    # against 3.10.1). Pinned rather than auto-detected: auto-detection reads
+    # the reported version (2.x, 3.x) and can decide it is talking to
+    # something much older than it is.
     api_version: v7
     auth:
       strategy: basic

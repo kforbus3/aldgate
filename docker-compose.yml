@@ -12,7 +12,13 @@
 # agent install.
 services:
   opensearch:
-    image: opensearchproject/opensearch:2.19.6
+    # 3.x since 2026-12-18 (from 2.19.6). The data directory now belongs to 3.x
+    # and OpenSearch refuses to downgrade, so this pin must never go back to 2.x:
+    # a 2.x image on this volume restarts forever. Crossing a MAJOR version is a
+    # manual job -- cold-copy the os-data volume first, prove the new image on a
+    # copy of it, then switch (see "Upgrading" in the README). Provenance refuses
+    # to roll this image across a major for the same reason.
+    image: opensearchproject/opensearch:3.10.1
     container_name: aldgate-opensearch
     restart: unless-stopped
     environment:
@@ -81,7 +87,7 @@ services:
     networks: [aldgate]
 
   dashboards:
-    image: opensearchproject/opensearch-dashboards:2.19.6
+    image: opensearchproject/opensearch-dashboards:3.10.0
     container_name: aldgate-dashboards
     restart: unless-stopped
     depends_on:
@@ -103,7 +109,7 @@ services:
     networks: [aldgate]
 
   vector:
-    image: timberio/vector:0.58.0-alpine
+    image: timberio/vector:0.64.0-alpine
     container_name: aldgate-vector
     restart: unless-stopped
     depends_on:
@@ -124,7 +130,7 @@ services:
     networks: [aldgate]
 
   telegraf:
-    image: telegraf:1.40.0-alpine
+    image: telegraf:1.41.0-alpine
     container_name: aldgate-telegraf
     restart: unless-stopped
     depends_on:

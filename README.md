@@ -10,7 +10,7 @@ out to scrape.
 
 | Component | Why this one |
 |---|---|
-| **OpenSearch 2.19** + Dashboards | Apache-2.0, full-text search, and Alerting and Security Analytics (SIEM rules) included rather than gated behind a licence tier. |
+| **OpenSearch 3.10** + Dashboards | Apache-2.0, full-text search, and Alerting and Security Analytics (SIEM rules) included rather than gated behind a licence tier. |
 | **Vector** | One small Rust binary that speaks syslog properly (RFC3164 *and* 5424), transforms without a JVM, and buffers to disk so a restart does not lose what it already received. |
 | **Telegraf** | Vector cannot do SNMP. Telegraf receives traps *and* can poll devices, so one agent covers both halves. |
 
@@ -256,6 +256,32 @@ dashboard — so improvements to either arrive on upgrade. That is also why the
 shipped dashboard's description tells you to edit a copy: a re-import overwrites
 it.
 
+**Except across an OpenSearch MAJOR version.** OpenSearch rewrites its data
+directory for the new major and will not start an older one on it, so a bad
+major upgrade has no "just change the tag back". (Provenance refuses to roll it
+for the same reason, and its Updates page will keep offering the bump until
+someone does it by hand.) 2.19.6 → 3.10.1 was done this way on 2026-12-18:
+
+1. Check every index, system ones included, was created on the previous major —
+   3.x reads indices created on 2.x and nothing older:
+   `GET _all/_settings/index.version.created?expand_wildcards=all`.
+2. **Cold backup**: `docker stop -t 120 aldgate-opensearch`, copy the volume
+   (`docker run --rm -v aldgate_os-data:/from:ro -v <backup>:/to alpine cp -a /from/. /to/`),
+   start it again. Vector's disk buffer holds syslog meanwhile and backfills.
+3. **Prove the new image on a copy** of that backup: a throwaway container with
+   the same environment, its own network, no published ports and a `--memory`
+   cap (so the OOM killer cannot pick the live node). Check health, per-index
+   doc counts, every account's login and roles, the Logs-page search, ISM
+   explain, and point the real Vector and Telegraf images at it.
+4. Bump the pin here, stop, take a final backup, `docker compose up -d opensearch`.
+
+What to expect from 2 → 3: ~20 `Security not initialized` ERRORs and a few ISM
+"no shard available" ERRORs **during startup only**, a Performance Analyzer
+config error (that agent was removed in 3.0), and two ISM migration settings
+archived — clear them with `PUT _cluster/settings {"persistent":{"archived.*":null}}`.
+Vector's retry backoff outlasts a ~2 minute outage by about a minute before it
+backfills; nothing is lost. Rollback is the backup volume plus the old pin.
+
 **Run `make enroll-self` once.** The collector is otherwise the only machine
 missing from its own index, which is precisely the one you want when the collector
 is the thing misbehaving.
@@ -343,6 +369,7 @@ authenticate".
   credentials sat in the environment. `make render` substitutes them instead, so
   what Vector reads is what is on disk.
 - **Telegraf must use `outputs.opensearch`, not `outputs.elasticsearch`.** The
-  latter reads OpenSearch's `2.19.6` as Elasticsearch 2.x and refuses. Its
+  latter reads OpenSearch's own version number (`2.19.6`, now `3.10.1`) as an
+  Elasticsearch version that old and refuses. Its
   `index_name` is a Go template, not strftime — `%Y` is passed through literally
   and rejected as an uppercase index name.
